@@ -1,0 +1,3 @@
+query_id,query_type,query_value,ground_truth_ids
+q1,image,data/raw/iu_xray_kaggle/images/images_normalized/1_IM-0001-3001.dcm.png,1;2125
+q2,text,"right lower lobe consolidation",2125

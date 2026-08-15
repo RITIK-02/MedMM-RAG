@@ -1,0 +1,4 @@
+MedCLIP
+chromadb
+torch
+transformers
