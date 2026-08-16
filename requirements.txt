@@ -1,4 +1,37 @@
-MedCLIP
-chromadb
-torch
-transformers
+# Core deep-learning stack (CUDA 12.8 wheels are the PyPI default on linux-x86_64)
+torch>=2.6,<3
+torchvision>=0.21,<1
+
+# Encoders
+transformers>=4.46,<5           # PubMedBERT text encoder
+open_clip_torch>=2.30           # BiomedCLIP image/text encoder (shared space)
+timm>=1.0                       # required by open_clip's ViT tower
+
+# Vector store + sparse retrieval
+chromadb>=1.0,<2
+bm25s>=0.2                      # sparse lexical retrieval for hybrid fusion
+
+# Data handling
+numpy>=1.26
+pandas>=2.0
+Pillow>=10.0
+tqdm>=4.66
+
+# Serving
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9         # multipart image upload on /qa/image
+requests>=2.31
+
+# Dataset preparation (only needed by scripts/download_and_prepare.py)
+datasets>=3.0
+kagglehub>=0.3
+
+# Optional: LoRA fine-tuning (scripts under src/finetune/)
+# peft>=0.14
+# trl>=0.13
+# accelerate>=1.2
+
+# Note: the generator (vLLM serving google/gemma-3-4b-it) runs in its own
+# environment - see README "Serving the generator". Installing vLLM alongside
+# chromadb in one env leads to fastapi/pydantic pin conflicts.

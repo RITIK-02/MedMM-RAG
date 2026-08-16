@@ -1,76 +1,85 @@
-# med-mm-rag/src/embeddings/text_embedder.py
+"""Dense text encoder for the document corpus (PubMedBERT, 768-d).
+
+Vectors are L2-normalised so that Chroma's cosine space behaves as expected;
+the index is created with ``hnsw:space=cosine`` to match.
+"""
+from __future__ import annotations
+
 import math
-from typing import List, Optional, Union
+from typing import Iterable, List, Optional
+
+import numpy as np
 import torch
-from transformers import AutoTokenizer, AutoModel
-from tqdm import tqdm
+from tqdm.auto import tqdm
+from transformers import AutoModel, AutoTokenizer
+
+from src.config import INDEXING, MODELS, device as default_device
+
 
 class TextEmbedder:
     def __init__(
         self,
         model: Optional[torch.nn.Module] = None,
         tokenizer: Optional[object] = None,
-        model_name: str = "microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext",
+        model_name: str = MODELS.text_encoder,
         device: Optional[str] = None,
+        fp16: Optional[bool] = None,
     ):
         """
-        Backwards-compatible TextEmbedder.
-
-        You can call:
-          - TextEmbedder()                             # uses default model_name
-          - TextEmbedder(model_name="dmis-lab/biobert-...")  # custom model by name
-          - TextEmbedder(model=model_obj, tokenizer=tok)    # pass preloaded objects
-
-        model: optional, a torch.nn.Module already loaded
-        tokenizer: optional, a HF tokenizer instance
-        model_name: used if model/tokenizer not provided
-        device: "cuda" or "cpu"; autodetected if None
+        TextEmbedder()                                  # default PubMedBERT
+        TextEmbedder(model_name="dmis-lab/biobert-...")  # another HF encoder
+        TextEmbedder(model=model_obj, tokenizer=tok)     # preloaded objects
         """
-        # load model/tokenizer if not provided
         if model is None or tokenizer is None:
-            # if either is None, load both from model_name
             self.tokenizer = AutoTokenizer.from_pretrained(model_name, use_fast=True)
             self.model = AutoModel.from_pretrained(model_name)
         else:
             self.model = model
             self.tokenizer = tokenizer
 
-        # device
-        if device is None:
-            self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        else:
-            self.device = device
+        self.device = device or default_device()
+        self.fp16 = self.device.startswith("cuda") if fp16 is None else fp16
+        if self.fp16:
+            self.model = self.model.half()
 
-        # move model to device and set eval
         self.model.to(self.device)
         self.model.eval()
+
+    @property
+    def dim(self) -> int:
+        return int(self.model.config.hidden_size)
+
+    @staticmethod
+    def _normalize(arr: np.ndarray) -> np.ndarray:
+        norms = np.linalg.norm(arr, axis=1, keepdims=True)
+        return arr / np.clip(norms, 1e-12, None)
 
     @torch.no_grad()
     def embed(
         self,
         texts: List[str],
-        batch_size: int = 32,
-        max_length: int = 512,
+        batch_size: int = INDEXING.text_batch_size,
+        max_length: int = INDEXING.max_length,
         pooling: str = "mean",
-    ) -> "np.ndarray":
-        """
-        Encode a list of texts to embeddings.
+        normalize: bool = True,
+        show_progress: bool = False,
+    ) -> np.ndarray:
+        """Encode a list of texts. Returns float32 (N, D).
 
-        pooling: "mean" (default), "cls" or "pooler"
+        pooling: "mean" (default), "cls" or "pooler".
         """
-        import numpy as np
-
-        all_embs = []
         n = len(texts)
         if n == 0:
-            return np.zeros((0, self.model.config.hidden_size), dtype=np.float32)
+            return np.zeros((0, self.dim), dtype=np.float32)
 
+        all_embs = []
         iters = math.ceil(n / batch_size)
-        for i in tqdm(range(iters), desc="Embedding texts", leave=False):
-            start = i * batch_size
-            end = min(n, (i + 1) * batch_size)
-            batch_texts = texts[start:end]
+        rng = range(iters)
+        if show_progress:
+            rng = tqdm(rng, desc="Embedding texts", leave=False)
 
+        for i in rng:
+            batch_texts = texts[i * batch_size : min(n, (i + 1) * batch_size)]
             enc = self.tokenizer(
                 batch_texts,
                 padding=True,
@@ -78,44 +87,32 @@ class TextEmbedder:
                 max_length=max_length,
                 return_tensors="pt",
             )
-            # move to device
             enc = {k: v.to(self.device) for k, v in enc.items()}
-
             outputs = self.model(**enc)
 
-            # pooling
-            if pooling == "pooler" and hasattr(outputs, "pooler_output") and outputs.pooler_output is not None:
-                emb = outputs.pooler_output  # (B, H)
-            elif pooling == "cls" and hasattr(outputs, "last_hidden_state"):
+            if pooling == "pooler" and getattr(outputs, "pooler_output", None) is not None:
+                emb = outputs.pooler_output
+            elif pooling == "cls":
                 emb = outputs.last_hidden_state[:, 0, :]
             else:
-                last = outputs.last_hidden_state  # (B, L, H)
-                mask = enc.get("attention_mask", None)
-                if mask is None:
-                    emb = last.mean(dim=1)
-                else:
-                    mask = mask.unsqueeze(-1).to(last.dtype)  # (B, L, 1)
-                    summed = (last * mask).sum(dim=1)   # (B, H)
-                    counts = mask.sum(dim=1).clamp(min=1e-9)
-                    emb = summed / counts
+                last = outputs.last_hidden_state                     # (B, L, H)
+                mask = enc["attention_mask"].unsqueeze(-1).to(last.dtype)
+                emb = (last * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1e-9)
 
-            all_embs.append(emb.detach().cpu())
+            all_embs.append(emb.float().cpu())
 
-        all_embs = torch.cat(all_embs, dim=0)
-        return all_embs.numpy()
+        out = torch.cat(all_embs, dim=0).numpy().astype(np.float32)
+        return self._normalize(out) if normalize else out
 
-    def embed_text(self, text: str, batch_size: int = 32, max_length: int = 512, pooling: str = "mean"):
-        """
-        Convenience wrapper that returns a single 1-D numpy.float32 vector for `text`.
-        Internally calls `embed([text], ...)` and unwraps the result.
-        """
-        import numpy as np
-
+    def embed_text(self, text: str, **kwargs) -> np.ndarray:
+        """Encode a single string into a 1-D float32 vector."""
         if not isinstance(text, str):
-            raise ValueError("embed_text expects a string input")
+            raise TypeError(f"embed_text expects a string, got {type(text)}")
+        return self.embed([text], **kwargs).reshape(-1)
 
-        arr = self.embed([text], batch_size=batch_size, max_length=max_length, pooling=pooling)
-        arr = np.array(arr).reshape(-1).astype("float32")
-        # helpful debug print — remove/comment if noisy
-        print(f"[TextEmbedder.embed_text] produced vector shape: {arr.shape}, dtype: {arr.dtype}")
-        return arr
+    # Aliases that make the calling code read clearly at the two call sites.
+    def embed_query(self, text: str, **kwargs) -> np.ndarray:
+        return self.embed_text(text, **kwargs)
+
+    def embed_documents(self, texts: Iterable[str], **kwargs) -> np.ndarray:
+        return self.embed(list(texts), **kwargs)

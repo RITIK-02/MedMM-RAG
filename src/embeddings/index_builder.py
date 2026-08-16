@@ -1,104 +1,237 @@
+"""Builds the Chroma collections.
+
+Differences from the first version, all of which were bugs in practice:
+
+  * document ids come from the corpus (``doc_id::c<i>``) instead of
+    ``uuid.uuid4()``, so a retrieved snippet can be traced back to its source
+    and re-running the build upserts rather than duplicating the corpus;
+  * collections are created with ``hnsw:space=cosine`` and vectors are
+    normalised, matching how both encoders were trained (the old index used
+    Chroma's default L2 space);
+  * documents are chunked instead of truncated at 512 tokens;
+  * embedding and insertion are streamed in blocks, so a 200k-document corpus
+    does not have to be held in memory as Python lists.
+"""
+from __future__ import annotations
+
+from typing import Dict, Iterable, Iterator, List, Optional, Sequence
+
 import chromadb
-from chromadb.config import Settings
-from .text_embedder import TextEmbedder
-from .image_embedder import ImageEmbedder
-import uuid
-import math
-from tqdm import tqdm
 import numpy as np
+from tqdm.auto import tqdm
+
+from src.config import COLLECTIONS, INDEXING, PATHS
+from src.data.chunking import Chunker
+from src.embeddings.image_embedder import ImageEmbedder, _as_pil
+from src.embeddings.text_embedder import TextEmbedder
+
+COSINE = {"hnsw:space": "cosine"}
+
+
+def sanitize_meta(meta: Optional[dict]) -> dict:
+    """Chroma only accepts str/int/float/bool metadata values."""
+    clean: Dict[str, object] = {}
+    for key, value in (meta or {}).items():
+        if value is None:
+            continue
+        if isinstance(value, bool) or isinstance(value, (int, float, str)):
+            clean[str(key)] = value
+        elif isinstance(value, (list, tuple, set)):
+            joined = "; ".join(str(v) for v in value if v is not None)
+            if joined:
+                clean[str(key)] = joined
+        else:
+            clean[str(key)] = str(value)
+    return clean
+
+
+def _blocks(iterable: Iterable, size: int) -> Iterator[list]:
+    block = []
+    for item in iterable:
+        block.append(item)
+        if len(block) >= size:
+            yield block
+            block = []
+    if block:
+        yield block
 
 
 class IndexBuilder:
-    def __init__(self, persist_dir="data/processed/chroma"):
-        self.client = chromadb.PersistentClient(path=persist_dir)
-        self.text_collection = self.client.get_or_create_collection(
-            "med_text"
+    def __init__(
+        self,
+        persist_dir=None,
+        text_embedder: Optional[TextEmbedder] = None,
+        image_embedder: Optional[ImageEmbedder] = None,
+        lazy: bool = True,
+    ):
+        self.persist_dir = str(persist_dir or PATHS.chroma)
+        self.client = chromadb.PersistentClient(path=self.persist_dir)
+        self._text_embedder = text_embedder
+        self._image_embedder = image_embedder
+        if not lazy:
+            _ = self.text_embedder, self.image_embedder
+
+    # Encoders are loaded on first use so that a text-only build never pays for
+    # the vision tower (and vice versa).
+    @property
+    def text_embedder(self) -> TextEmbedder:
+        if self._text_embedder is None:
+            self._text_embedder = TextEmbedder()
+        return self._text_embedder
+
+    @property
+    def image_embedder(self) -> ImageEmbedder:
+        if self._image_embedder is None:
+            self._image_embedder = ImageEmbedder()
+        return self._image_embedder
+
+    def _collection(self, name: str):
+        return self.client.get_or_create_collection(name, metadata=COSINE)
+
+    def reset(self, name: str) -> None:
+        try:
+            self.client.delete_collection(name)
+            print(f"[index] dropped existing collection '{name}'")
+        except Exception:
+            pass
+
+    def existing_ids(self, name: str) -> set:
+        try:
+            col = self.client.get_collection(name)
+        except Exception:
+            return set()
+        found = set()
+        offset, page = 0, 20000
+        total = col.count()
+        with tqdm(total=total, desc=f"scanning '{name}'", leave=False) as bar:
+            while offset < total:
+                got = col.get(limit=page, offset=offset, include=[])
+                ids = got.get("ids") or []
+                if not ids:
+                    break
+                found.update(ids)
+                offset += len(ids)
+                bar.update(len(ids))
+        return found
+
+    # ------------------------------------------------------------------ text
+
+    def add_text_docs(
+        self,
+        docs: Iterable[dict],
+        chunk: bool = True,
+        batch_size: int = INDEXING.text_batch_size,
+        block_size: int = INDEXING.chroma_batch_size,
+        skip_ids: Optional[set] = None,
+        total: Optional[int] = None,
+    ) -> int:
+        """Index ``{"id", "text", "meta"}`` records into the text collection."""
+        collection = self._collection(COLLECTIONS.text)
+        chunker = (
+            Chunker(self.text_embedder.tokenizer, INDEXING.chunk_tokens, INDEXING.chunk_overlap)
+            if chunk
+            else None
         )
-        self.image_collection = self.client.get_or_create_collection(
-            "med_images"
-        )
-        self.text_embedder = TextEmbedder()
-        self.image_embedder = ImageEmbedder()
+        skip_ids = skip_ids or set()
 
-    # def add_text_docs(self, docs):
-    #     # docs: list of dicts: {"id", "text", "meta"}
-    #     embeddings = self.text_embedder.embed([d["text"] for d in docs])
-    #     self.text_collection.add(
-    #         ids=[d["id"] for d in docs],
-    #         embeddings=embeddings.tolist(),
-    #         documents=[d["text"] for d in docs],
-    #         metadatas=[d.get("meta", {}) for d in docs],
-    #     )
-    def add_text_docs(self, docs, batch_size=32, embed_max_length=512, chunk_size=5000):
-        """
-        docs: list of dicts with a 'text' key (and optional metadata)
-        batch_size: how many texts to encode per forward pass
-        embed_max_length: tokenizer truncation length
-        chunk_size: maximum number of items to send in one Chroma .add() call
-                    (must be <= your Chroma server's max batch size; default 5000)
-        """
-        # Prepare texts and metadata
-        texts = [d["text"] for d in docs]
-        metadatas = [d.get("meta", {}) for d in docs]  # adapt to your field names
+        def records() -> Iterator[dict]:
+            for doc in docs:
+                doc_id = str(doc["id"])
+                meta = dict(doc.get("meta") or {})
+                for field in ("source", "origin_id"):
+                    if doc.get(field) is not None:
+                        meta.setdefault(field, doc[field])
+                if chunker is None:
+                    yield {"id": doc_id, "text": doc["text"], "meta": {**meta, "doc_id": doc_id}}
+                else:
+                    yield from chunker.chunk_document(doc_id, doc["text"], meta)
 
-        # 1) Compute embeddings in safe batches using your TextEmbedder
-        # Ensure the embedder uses matching batch_size and max_length
-        embeddings = self.text_embedder.embed(
-            texts,
-            batch_size=batch_size,
-            max_length=embed_max_length,
-        )  # returns numpy array (N, D)
+        written = 0
+        bar = tqdm(total=total, desc="Indexing text", unit="doc")
+        for block in _blocks(records(), block_size):
+            bar.update(len({r["meta"]["doc_id"] for r in block}))
+            block = [r for r in block if r["id"] not in skip_ids and r["text"].strip()]
+            if not block:
+                continue
+            # Guard against duplicate ids inside a block (Chroma rejects them).
+            seen, deduped = set(), []
+            for rec in block:
+                if rec["id"] in seen:
+                    continue
+                seen.add(rec["id"])
+                deduped.append(rec)
 
-        # 2) Prepare ids (strings)
-        n = len(texts)
-        ids = [str(uuid.uuid4()) for _ in range(n)]
-
-        # 3) Add to Chroma in chunks (convert embeddings to lists)
-        # Convert embeddings to Python list-of-lists to be safe for Chroma client
-        if isinstance(embeddings, np.ndarray):
-            embeddings_list = embeddings.tolist()
-        else:
-            # if it's already a list-like, try to coerce
-            embeddings_list = [list(e) for e in embeddings]
-
-        total_chunks = math.ceil(n / chunk_size)
-        for i in tqdm(range(total_chunks), desc="Adding to Chroma", leave=True):
-            start = i * chunk_size
-            end = min(n, (i + 1) * chunk_size)
-
-            chunk_ids = ids[start:end]
-            chunk_embs = embeddings_list[start:end]
-            chunk_meta = metadatas[start:end]
-            chunk_docs = texts[start:end]
-
-            # Chroma add
-            self.text_collection.add(
-                ids=chunk_ids,
-                embeddings=chunk_embs,
-                metadatas=chunk_meta,
-                documents=chunk_docs,
+            texts = [r["text"] for r in deduped]
+            embeddings = self.text_embedder.embed(
+                texts, batch_size=batch_size, max_length=INDEXING.max_length, show_progress=True
             )
+            collection.upsert(
+                ids=[r["id"] for r in deduped],
+                embeddings=embeddings.tolist(),
+                documents=texts,
+                metadatas=[sanitize_meta(r["meta"]) for r in deduped],
+            )
+            written += len(deduped)
+            bar.set_postfix(chunks=written)
+        bar.close()
+        print(f"[index] {written} text chunks in '{COLLECTIONS.text}' (total {collection.count()})")
+        return written
 
-        print(f"Added {n} documents to Chroma in {total_chunks} chunk(s).")
+    # ----------------------------------------------------------------- image
 
-    def add_image_docs(self, image_items):
-        # image_items: {"id", "image", "caption", "meta"}
-        # image is PIL.Image or path; caption is textual description/report
-        import numpy as np
+    def add_image_docs(
+        self,
+        image_items: Iterable[dict],
+        batch_size: int = INDEXING.image_batch_size,
+        block_size: int = 512,
+        skip_ids: Optional[set] = None,
+        total: Optional[int] = None,
+    ) -> int:
+        """Index ``{"id", "image"|"path", "caption", "meta"}`` records.
 
-        img_embs = []
-        ids, docs, metas = [], [], []
+        The vector is the BiomedCLIP *image* embedding; the stored document is
+        the radiology report, which is what the generator eventually reads.
+        """
+        collection = self._collection(COLLECTIONS.images)
+        skip_ids = skip_ids or set()
+        written = 0
 
-        for item in image_items:
-            emb = self.image_embedder.embed_image(item["image"])
-            img_embs.append(emb[0])
-            ids.append(item["id"])
-            docs.append(item["caption"])  # text shown to LLM
-            metas.append(item.get("meta", {}))
+        bar = tqdm(total=total, desc="Indexing images", unit="img")
+        for block in _blocks(image_items, block_size):
+            bar.update(len(block))
+            block = [b for b in block if str(b["id"]) not in skip_ids]
+            if not block:
+                continue
 
-        self.image_collection.add(
-            ids=ids,
-            embeddings=np.stack(img_embs).tolist(),
-            documents=docs,
-            metadatas=metas,
-        )
+            # Decode here rather than inside the embedder so that one corrupt
+            # file cannot abort a whole block.
+            keep, loaded = [], []
+            for item in block:
+                try:
+                    source = item.get("image") if item.get("image") is not None else item["path"]
+                    loaded.append(_as_pil(source))
+                    keep.append(item)
+                except Exception as exc:
+                    print(f"[index] skipping image {item['id']}: {exc}")
+            if not keep:
+                continue
+
+            embeddings = self.image_embedder.embed_images(loaded, batch_size=batch_size)
+            metas = []
+            for item in keep:
+                meta = dict(item.get("meta") or {})
+                if item.get("path"):
+                    meta.setdefault("path", str(item["path"]))
+                metas.append(sanitize_meta(meta))
+
+            collection.upsert(
+                ids=[str(item["id"]) for item in keep],
+                embeddings=embeddings.tolist(),
+                documents=[item.get("caption") or "" for item in keep],
+                metadatas=metas,
+            )
+            written += len(keep)
+            bar.set_postfix(indexed=written)
+        bar.close()
+        print(f"[index] {written} images in '{COLLECTIONS.images}' (total {collection.count()})")
+        return written

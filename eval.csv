@@ -1,3 +1,4 @@
 query_id,query_type,query_value,ground_truth_ids
-q1,image,data/raw/iu_xray_kaggle/images/images_normalized/1_IM-0001-3001.dcm.png,1;2125
-q2,text,"right lower lobe consolidation",2125
+q1,text,"left pneumothorax with collapse of the lung",iu_text_2318;iu_text_253
+q2,text,"stable cardiomegaly with pulmonary vascular prominence",iu_text_45
+q3,image,data/raw/iu_xray_kaggle/images/images_normalized/1_IM-0001-3001.dcm.png,1_IM-0001-3001;1_IM-0001-4001

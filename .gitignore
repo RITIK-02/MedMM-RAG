@@ -1,2 +1,18 @@
+# Environments
+.venv/
+.venv-ragas/
 __pycache__/
-data/
+*.py[cod]
+
+# Data and derived artefacts (regenerate with scripts/)
+data/raw/
+data/processed/
+outputs/
+results/*.json
+results/*.jsonl
+results/vllm_endpoint.txt   # written by the serve job, removed when it exits
+slurm/logs/
+
+# Local overrides
+.env
+slurm/

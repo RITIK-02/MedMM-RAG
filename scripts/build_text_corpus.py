@@ -13,16 +13,21 @@ Writes:
 """
 
 import json
-import os
+import re
+import sys
 from pathlib import Path
 import hashlib
 import argparse
 import itertools
-import textwrap
 
-ROOT = Path.cwd()
-RAW = ROOT / "data" / "raw"
-PROCESSED = ROOT / "data" / "processed"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from src.config import INDEXING, PATHS  # noqa: E402
+
+# Anchored to the repository, not to the shell's cwd, so the script produces the
+# same corpus wherever it is launched from (Slurm jobs start elsewhere).
+ROOT = PATHS.root
+RAW = PATHS.raw
+PROCESSED = PATHS.processed
 PROCESSED.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_MAX_CHARS = 4000  # truncate very long docs to this length (configurable)
@@ -90,9 +95,15 @@ def iter_from_iu_xray(path: Path):
         print(f"[SKIP] IU-Xray meta not found at {path}")
         return
     counter = 0
+    seen_uids = set()
     for rec in load_jsonl(path):
         counter += 1
-        uid = rec.get("id") or rec.get("uid") or f"iu_{counter}"
+        # The image metadata holds one row per projection; a study's report is
+        # the same for every view, so emit it once, keyed by study uid.
+        uid = (rec.get("meta") or {}).get("uid") or rec.get("id") or f"iu_{counter}"
+        if uid in seen_uids:
+            continue
+        seen_uids.add(uid)
         caption = ""
         # combine caption fields (caption may exist, else try findings/impression from meta)
         if rec.get("caption"):
@@ -108,12 +119,29 @@ def iter_from_iu_xray(path: Path):
         if not caption:
             # skip if no textual info
             continue
+        # Drop the per-view prefix ("Frontal view. ") - it belongs to the image
+        # entry, not to the study's report.
+        caption = re.sub(r"^\s*\w+ view\.\s*", "", caption)
+
+        # PROBLEMS: and MeSH: are curators' annotation labels, not report prose.
+        # Leaving them in the indexed text lets a lexical retriever answer any
+        # finding query by string-matching the label, which both flatters the
+        # benchmark and pollutes the passages the generator reads. Strip them
+        # from the text only: the image metadata already carries them verbatim
+        # (semicolon-separated), and re-parsing the caption instead would hand
+        # back a comma-joined string that ground-truth splitting cannot read.
+        # Same reasoning as keeping PubMedQA questions out of their documents.
+        caption = re.sub(r"\s*(?:PROBLEMS|MeSH):.*$", "", caption).strip()
+        if not caption:
+            continue
+
+        meta = dict(rec.get("meta") or {})
         yield {
             "id": f"iu_text_{uid}",
             "text": caption,
             "source": "iu_xray_reports",
             "origin_id": uid,
-            "meta": rec.get("meta", {})
+            "meta": meta,
         }
 
 def iter_from_pubmedqa(path: Path):
@@ -177,20 +205,25 @@ def iter_from_pubmedqa(path: Path):
         if rec.get("long_answer"):
             parts.append(rec.get("long_answer"))
 
-        # question is useful context too
-        if rec.get("question"):
-            parts.append("Question: " + rec.get("question"))
-
         text = " ".join([p for p in parts if p])
         if not text:
             continue
+
+        # The question is deliberately NOT part of the indexed text. A retrieval
+        # corpus should hold knowledge, not the queries: embedding the question
+        # into its own document makes question-based retrieval look far better
+        # than it is. It is kept in metadata instead, which gives us a clean
+        # 211k-query benchmark for scripts/eval_retrieval.py.
+        meta = {"final_decision": rec.get("final_decision", "")}
+        if rec.get("question"):
+            meta["question"] = rec["question"]
 
         yield {
             "id": f"pubmedqa_{pid}",
             "text": text,
             "source": "pubmedqa",
             "origin_id": pid,
-            "meta": {"final_decision": rec.get("final_decision", "")}
+            "meta": meta,
         }
 
 def iter_from_pubmed_abstracts(path: Path):
@@ -251,8 +284,10 @@ def iter_from_medmcqa(path: Path):
         }
 
 def main(args):
-    out_path = PROCESSED / "text_corpus.jsonl"
+    out_path = Path(args.out)
+    keep = {s.strip() for s in args.sources.split(",") if s.strip()}
     print("Output:", out_path)
+    print("Sources kept:", ", ".join(sorted(keep)))
     iterators = []
 
     iu_path = RAW / "iu_xray_images_meta.jsonl"
@@ -260,11 +295,21 @@ def main(args):
     pubabs_path = RAW / "pubmed_abstracts.jsonl"
     medmcqa_path = RAW / "medmcqa_qa.jsonl"
 
-    # Add iterators in order of priority (radiology reports first)
-    iterators.append(iter_from_iu_xray(iu_path))
-    iterators.append(iter_from_pubmedqa(pubmedqa_path))
-    iterators.append(iter_from_medmcqa(medmcqa_path))
-    iterators.append(iter_from_pubmed_abstracts(pubabs_path))
+    # Add iterators in order of priority (radiology reports first). MedMCQA is
+    # off by default: 183k multiple-choice exam items used to swamp the index,
+    # so retrieval answered clinical questions with test trivia.
+    available = {
+        "iu_xray_reports": lambda: iter_from_iu_xray(iu_path),
+        "pubmedqa": lambda: iter_from_pubmedqa(pubmedqa_path),
+        "medmcqa": lambda: iter_from_medmcqa(medmcqa_path),
+        "pubmed_abstracts": lambda: iter_from_pubmed_abstracts(pubabs_path),
+    }
+    unknown = keep - set(available)
+    if unknown:
+        raise SystemExit(f"Unknown source(s): {sorted(unknown)}. Choose from {sorted(available)}")
+    for name, factory in available.items():
+        if name in keep:
+            iterators.append(factory())
 
     # chain them
     chained = itertools.chain(*iterators)
@@ -295,5 +340,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-chars", type=int, default=DEFAULT_MAX_CHARS,
                         help=f"truncate long documents to this many chars (default {DEFAULT_MAX_CHARS})")
+    parser.add_argument("--sources", default=",".join(INDEXING.sources),
+                        help="comma-separated subset of: iu_xray_reports, pubmedqa, "
+                             "medmcqa, pubmed_abstracts")
+    parser.add_argument("--out", default=str(PATHS.text_corpus), help="output JSONL path")
     args = parser.parse_args()
     main(args)

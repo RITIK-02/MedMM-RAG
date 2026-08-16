@@ -1,23 +1,105 @@
 {
-  "question": "What are key findings for cardiomegaly in chest x-ray?",
-  "prompt": "\nYou are a medical AI assistant. Use the provided context to answer the question.\nIf uncertain, say you are unsure and suggest consulting a clinician.\n\n[TEXT CONTEXT]\n[text_0] Chest X-ray shows B/L lung infiltrates next investigation is Options: A. Sputum examination B. Bronchospy C. CT D. Antibiotics Explanation: In ARDS, a chest radiograph will show bilateral lung infiltrates. Chest CT scanning in ARDS reveals extensive heterogeneity of lung involvement. Chest X-ray in ARDS usually reveals opacities consistent with the pulmonary edema and often involves three-quaers of lung fields. But chest X-ray in ARDS does demonstrate pleural effusion, cardiomegaly, and pulmonary vascular distribution as seen in pure cardiogenic pulmonary edema. Reference: Harrison's Medicine, ...[truncated]\n\n[text_1] This Chest Radiograph from a infant is given what is the probable diagnosis ? Options: A. Congenital Diaphgramtic Hernia B. Respiratory Distress Syndrome C. Transient Tachypnea of New born D. Scimitar syndrome Explanation: Chest X ray shows: decreased lung volume and WHITE OUT LUNG & GROUND GLASS APPEARANCE ??'ARDS Ground glass opacification occurs if there is involvement of Interstitium or Alveolar spaces\n\n[text_2] Which of the following statement is true about chest x-ray shown below Options: A. No exudate in alveolar B. Neutrophilic infiltrate C. purulent sputum production D. Alveolar pattern in chest x - ray Explanation: The x-ray shown suggest Interstitial or atypical pneumonia.\n\n[text_3] The typical Chest X-ray findings due to interstitial edema in left ventricular failure is: Options: A. Cardiomegaly B. Kerley lines C. Upper lobe blood diversion D. Prominent right descending pulmonary aery Explanation: Chest X-ray Features of Left ventricular failure: Cardiomegaly Kerley lines Prominent upper lobe veins Bat's wings shadow Pleural effusion Kerley B line is due to interstitial oedema. Prominent right descending pulmonary aery is seen in acute pulmonary embolism. Ref: AJR Am J R 1976 Jun;126:1147-5.\n\n[text_4] Bronchiolitis abliterans is suggested by all except Options: A. Hyperlucency on chest X-ray B. Obstructive curve on pulmonary function test C. Sequelae of Adenovirus infection D. Diffuse infiltrates seen on chest X-ray Explanation: There is patchy infiltrates in Bronchiolitis obliterans.\n\n[IMAGE-DERIVED CONTEXT]\n[text_0] The heart is enlarged. There is pulmonary vascular congestion with diffusely increased interstitial and mild patchy airspace opacities. The distribution XXXX pulmonary edema. There is no pneumothorax or large pleural effusion. There are no acute bony findings. Cardiomegaly with vascular congestion and suspected pulmonary edema. . Dyspnea, generalized weakness. Cardiomegaly;Pulmonary Congestion;Opacity;Pulmonary Edema None. Cardiomegaly;Pulmonary Congestion;Opacity/lung/interstitial/diffuse/patchy/mild;Pulmonary Edema Xray Chest PA and Lateral\n\n[text_1] The heart is normal in size. The mediastinum is unremarkable. The lungs are hyperinflated. There is biapical scarring. No acute infiltrate or pleural effusion seen. Emphysema without acute disease. EMPHYSEMIA; thyroidectomy sched in one XXXX. Lung;Cicatrix;Emphysema None Lung/hyperdistention;Cicatrix/lung/apex/bilateral;Emphysema Xray Chest PA and Lateral\n\n[text_2] Compared to prior examination, there is significant improvement in aeration bilaterally, with improved bilateral airspace opacities. Currently, there are only minimal streaky opacities in the bilateral midlung, which may represent mild residual airspace disease, atelectasis, or underlying changes of chronic lung disease. No large focal consolidations, pneumothorax, or definite pleural effusions identified. The mediastinal silhouette is stable and within normal limits for size and contour. No acute osseous abnormality is identified. Significant improvement in bilateral airspace disease and impr ...[truncated]\n\n[text_3] Calcified left lower lobe granuloma. No focal areas of consolidation. No pleural effusions. No pneumothorax. Degenerative changes noted of the thoracic spine. No acute cardiopulmonary abnormality. XXXX-year-old male, congestion. Calcified Granuloma;Thoracic Vertebrae PA lateral views of the chest dated XXXX. Calcified Granuloma/lung/lower lobe/left;Thoracic Vertebrae/degenerative PA and lateral views of the chest dated XXXX.\n\n[text_4] The lateral view is nondiagnostic due to patient positioning. Normal heart size and mediastinal contours. No focal airspace consolidation. No pneumothorax or large pleural effusion. Visualized osseous structures are unremarkable in appearance. 1. Technically limited exam. 2. No acute cardiopulmonary abnormalities. . XXXX-year-old male, XXXX XXXX ago. Right shoulder pain. Technical Quality of Image Unsatisfactory Chest x-XXXX XXXX, XXXX Xray Chest PA and Lateral\n\n[QUESTION]\nWhat are key findings for cardiomegaly in chest x-ray?\n\n[ANSWER]\n",
-  "answer": "Based on the provided context, key findings for cardiomegaly (enlarged heart) in a chest x-ray include:\n\n*   **Cardiomegaly:** This is explicitly stated in multiple reports (text\\_0, text\\_3, text\\_4).\n*   **Pulmonary vascular congestion:** Often accompanies cardiomegaly (text\\_0).\n*   **Opacity/lung/interstitial/diffuse/patchy/mild:** Suggests fluid buildup in the lungs related to the heart\u2019s condition (text\\_0).\n*   **Kerley lines:** A sign of interstitial edema, frequently seen with left ventricular failure and cardiomegaly (text\\_3).\n\nIt\u2019s important to note that cardiomegaly is often associated with other findings like pleural effusion and pulmonary edema.",
-  "retrieved_text_ids": [
-    "text_0",
-    "text_1",
-    "text_2",
-    "text_3",
-    "text_4"
+  "question": "What are the key chest x-ray findings of cardiomegaly?",
+  "has_image": false,
+  "answer": "The key chest x-ray findings of cardiomegaly, according to the provided sources, include: an enlarged heart [S1, S2, S3, S4, S6, S8], stable cardiomegaly [S1, S2, S3, S4, S6], stable mild cardiomegaly [S2], stable cardiomegaly [S3, S4, S6, S8], and continued severe cardiomegaly [S7]. Additionally, the mediastinal contours are unchanged [S2, S6], the lungs are clear without focal consolidation [S1, S2, S4, S6, S8], and there is no pleural effusion or pneumothorax [S1, S2, S3, S4, S6, S8]. Stable left lung base calcifications are present [S4]. In some cases, aortic vascular calcification or a markedly enlarged cardiac silhouette are noted [S7]. [S5] mentions a granuloma and left hilar lymphadenopathy. [S7] also notes a possible pericardial effusion. [S8] describes mild unfolding of the thoracic aorta.\n\nNote: These findings must be confirmed by a qualified clinician.",
+  "sources": [
+    {
+      "tag": "S1",
+      "chunk_id": "iu_text_2208::c0",
+      "doc_id": "iu_text_2208",
+      "origin": "iu_xray_reports",
+      "modality": "text",
+      "score": 0.03178,
+      "text": "INDICATION: XXXX-year-old male, chest pain COMPARISON: Chest 2 views XXXX, XXXX FINDINGS: Persistent cardiomegaly. No abnormal airspace consolidation. Resolved interstitial edema. No pneumothorax or pleural effusion. IMPRESSION: Stable cardiomegaly without acute abnormality. PROBLEMS: Cardiomegaly MeSH: Cardiomegaly",
+      "path": null
+    },
+    {
+      "tag": "S2",
+      "chunk_id": "iu_text_1801::c0",
+      "doc_id": "iu_text_1801",
+      "origin": "iu_xray_reports",
+      "modality": "text",
+      "score": 0.03062,
+      "text": "INDICATION: Chest pain FINDINGS: Stable mild cardiomegaly. Mediastinal contours are unchanged. Lungs are clear without focal consolidation. No visible pleural effusion or pneumothorax. IMPRESSION: Stable mild cardiomegaly. Clear lungs. PROBLEMS: Cardiomegaly MeSH: Cardiomegaly/mild",
+      "path": null
+    },
+    {
+      "tag": "S3",
+      "chunk_id": "iu_text_3905::c0",
+      "doc_id": "iu_text_3905",
+      "origin": "iu_xray_reports",
+      "modality": "text",
+      "score": 0.03033,
+      "text": "INDICATION: XXXX-year-old male with chest pain COMPARISON: Chest radiograph XXXX, XXXX FINDINGS: The heart is enlarged, stable compared to the previous exam. The mediastinum is unremarkable. There is no pleural effusion, pneumothorax, or focal airspace disease. The XXXX are unremarkable. IMPRESSION: 1. Stable cardiomegaly without acute cardiopulmonary abnormality. PROBLEMS: Cardiomegaly MeSH: Cardiomegaly",
+      "path": null
+    },
+    {
+      "tag": "S4",
+      "chunk_id": "iu_text_3348::c0",
+      "doc_id": "iu_text_3348",
+      "origin": "iu_xray_reports",
+      "modality": "text",
+      "score": 0.02971,
+      "text": "INDICATION: XXXX-year-old male with chest pain. COMPARISON: Chest x-XXXX on XXXX FINDINGS: Stable cardiomegaly. The lungs are clear. Stable left lung base calcifications. No focal consolidations. No pneumothorax or pleural effusions. The XXXX are intact. IMPRESSION: No acute cardiopulmonary abnormalities. Stable cardiomegaly. PROBLEMS: Cardiomegaly, Calcinosis MeSH: Cardiomegaly, Calcinosis/lung/base/left",
+      "path": null
+    },
+    {
+      "tag": "S5",
+      "chunk_id": "2180_IM-0793-1001.dcm",
+      "doc_id": "2180_IM-0793-1001.dcm",
+      "origin": "imaging case",
+      "modality": "image",
+      "score": 0.3913,
+      "text": "Frontal view. INDICATION: preop kidney transplant. No chest complaints IMPRESSION: Marked increase in heart size. Cardiomegaly. Question pericardial effusion. Stable 1.5 cm nodule left mid chest, XXXX a granuloma. Lungs are clear. No effusion. Stable left hilar lymphadenopathy. PROBLEMS: Cardiomegaly, Nodule, Granuloma, Lung MeSH: Cardiomegaly/severe, Nodule/thorax/left, Granuloma/thorax/left, Lung/hilum/lymph nodes/left/enlarged",
+      "path": "/janaki/backup/users/student/pg/pg24/ritik/med-mm-rag/data/raw/iu_xray_kaggle/images/images_normalized/2180_IM-0793-1001.dcm.png"
+    },
+    {
+      "tag": "S6",
+      "chunk_id": "3348_IM-1605-1001.dcm",
+      "doc_id": "3348_IM-1605-1001.dcm",
+      "origin": "imaging case",
+      "modality": "image",
+      "score": 0.38062,
+      "text": "Frontal view. INDICATION: XXXX-year-old male with chest pain. COMPARISON: Chest x-XXXX on XXXX FINDINGS: Stable cardiomegaly. The lungs are clear. Stable left lung base calcifications. No focal consolidations. No pneumothorax or pleural effusions. The XXXX are intact. IMPRESSION: No acute cardiopulmonary abnormalities. Stable cardiomegaly. PROBLEMS: Cardiomegaly, Calcinosis MeSH: Cardiomegaly, Calcinosis/lung/base/left",
+      "path": "/janaki/backup/users/student/pg/pg24/ritik/med-mm-rag/data/raw/iu_xray_kaggle/images/images_normalized/3348_IM-1605-1001.dcm.png"
+    },
+    {
+      "tag": "S7",
+      "chunk_id": "3819_IM-1926-1001.dcm",
+      "doc_id": "3819_IM-1926-1001.dcm",
+      "origin": "imaging case",
+      "modality": "image",
+      "score": 0.37383,
+      "text": "Frontal view. INDICATION: Chest and back pain. COMPARISON: XXXX, XXXX. FINDINGS: Frontal (on two cassettes) and lateral views of the chest with overlying external cardiac monitor leads show an unchanged cardiomediastinal silhouette. The cardiac silhouette remains markedly enlarged. There is aortic XXXX vascular calcification. No XXXX focal airspace consolidation or pleural effusion. IMPRESSION: Continued severe cardiomegaly and/or pericardial effusion. No acute pulmonary disease process identified. PROBLEMS: Medical Device, Cardiac Shadow, Calcinosis, Cardiomegaly, Pericardial Effusion MeSH: Medical Device, Cardiac Shadow/enlarged/severe, Calcinosis/aorta, Cardiomegaly/severe, Pericardial Effusion/severe",
+      "path": "/janaki/backup/users/student/pg/pg24/ritik/med-mm-rag/data/raw/iu_xray_kaggle/images/images_normalized/3819_IM-1926-1001.dcm.png"
+    },
+    {
+      "tag": "S8",
+      "chunk_id": "3273_IM-1554-1001.dcm",
+      "doc_id": "3273_IM-1554-1001.dcm",
+      "origin": "imaging case",
+      "modality": "image",
+      "score": 0.37361,
+      "text": "Frontal view. INDICATION: XXXX-year-old male, chest pain and dyspnea FINDINGS: Cardiomegaly. No focal consolidation, effusion, or pneumothorax. Mild unfolding of the thoracic aorta. Bony thorax and soft tissues grossly unremarkable. IMPRESSION: Cardiomegaly without acute cardiopulmonary abnormality. PROBLEMS: Cardiomegaly, Aorta, Thoracic MeSH: Cardiomegaly, Aorta, Thoracic/tortuous/mild",
+      "path": "/janaki/backup/users/student/pg/pg24/ritik/med-mm-rag/data/raw/iu_xray_kaggle/images/images_normalized/3273_IM-1554-1001.dcm.png"
+    }
   ],
-  "retrieved_image_ids": [
-    "text_0",
-    "text_1",
-    "text_2",
-    "text_3",
-    "text_4"
-  ],
+  "bridge_queries": [],
   "citation_check": {
-    "cited": [],
-    "missing_cited": []
-  }
+    "cited": [
+      "S2",
+      "S7",
+      "S4",
+      "S5",
+      "S8"
+    ],
+    "invalid": [],
+    "uncited_sources": [
+      "S1",
+      "S3",
+      "S6"
+    ],
+    "grounded": true
+  },
+  "prompt": "Answer the clinical question using only the sources below.\n\n[LITERATURE AND REPORTS]\n[S1] (iu_xray_reports) INDICATION: XXXX-year-old male, chest pain COMPARISON: Chest 2 views XXXX, XXXX FINDINGS: Persistent cardiomegaly. No abnormal airspace consolidation. Resolved interstitial edema. No pneumothorax or pleural effusion. IMPRESSION: Stable cardiomegaly without acute abnormality. PROBLEMS: Cardiomegaly MeSH: Cardiomegaly\n\n[S2] (iu_xray_reports) INDICATION: Chest pain FINDINGS: Stable mild cardiomegaly. Mediastinal contours are unchanged. Lungs are clear without focal consolidation. No visible pleural effusion or pneumothorax. IMPRESSION: Stable mild cardiomegaly. Clear lungs. PROBLEMS: Cardiomegaly MeSH: Cardiomegaly/mild\n\n[S3] (iu_xray_reports) INDICATION: XXXX-year-old male with chest pain COMPARISON: Chest radiograph XXXX, XXXX FINDINGS: The heart is enlarged, stable compared to the previous exam. The mediastinum is unremarkable. There is no pleural effusion, pneumothorax, or focal airspace disease. The XXXX are unremarkable. IMPRESSION: 1. Stable cardiomegaly without acute cardiopulmonary abnormality. PROBLEMS: Cardiomegaly MeSH: Cardiomegaly\n\n[S4] (iu_xray_reports) INDICATION: XXXX-year-old male with chest pain. COMPARISON: Chest x-XXXX on XXXX FINDINGS: Stable cardiomegaly. The lungs are clear. Stable left lung base calcifications. No focal consolidations. No pneumothorax or pleural effusions. The XXXX are intact. IMPRESSION: No acute cardiopulmonary abnormalities. Stable cardiomegaly. PROBLEMS: Cardiomegaly, Calcinosis MeSH: Cardiomegaly, Calcinosis/lung/base/left\n\n[SIMILAR IMAGING CASES]\n[S5] (imaging case) Frontal view. INDICATION: preop kidney transplant. No chest complaints IMPRESSION: Marked increase in heart size. Cardiomegaly. Question pericardial effusion. Stable 1.5 cm nodule left mid chest, XXXX a granuloma. Lungs are clear. No effusion. Stable left hilar lymphadenopathy. PROBLEMS: Cardiomegaly, Nodule, Granuloma, Lung MeSH: Cardiomegaly/severe, Nodule/thorax/left, Granuloma/thorax/left, Lung/hilum/lymph nodes/left/enlarged\n\n[S6] (imaging case) Frontal view. INDICATION: XXXX-year-old male with chest pain. COMPARISON: Chest x-XXXX on XXXX FINDINGS: Stable cardiomegaly. The lungs are clear. Stable left lung base calcifications. No focal consolidations. No pneumothorax or pleural effusions. The XXXX are intact. IMPRESSION: No acute cardiopulmonary abnormalities. Stable cardiomegaly. PROBLEMS: Cardiomegaly, Calcinosis MeSH: Cardiomegaly, Calcinosis/lung/base/left\n\n[S7] (imaging case) Frontal view. INDICATION: Chest and back pain. COMPARISON: XXXX, XXXX. FINDINGS: Frontal (on two cassettes) and lateral views of the chest with overlying external cardiac monitor leads show an unchanged cardiomediastinal silhouette. The cardiac silhouette remains markedly enlarged. There is aortic XXXX vascular calcification. No XXXX focal airspace consolidation or pleural effusion. IMPRESSION: Continued severe cardiomegaly and/or pericardial effusion. No acute pulmonary disease process identified. PROBLEMS: Medical Device, Cardiac Shadow, Calcinosis, Cardiomegaly, Pericardial Effusion MeSH: Medical Device, Cardiac Shadow/enlarged/severe, Calcinosis/aorta, Cardiomegaly/severe, Pericardial Effusion/severe\n\n[S8] (imaging case) Frontal view. INDICATION: XXXX-year-old male, chest pain and dyspnea FINDINGS: Cardiomegaly. No focal consolidation, effusion, or pneumothorax. Mild unfolding of the thoracic aorta. Bony thorax and soft tissues grossly unremarkable. IMPRESSION: Cardiomegaly without acute cardiopulmonary abnormality. PROBLEMS: Cardiomegaly, Aorta, Thoracic MeSH: Cardiomegaly, Aorta, Thoracic/tortuous/mild\n\n[QUESTION]\nWhat are the key chest x-ray findings of cardiomegaly?\n\nInstructions:\n- Ground every statement in the sources and tag it, e.g. \"... pulmonary venous congestion [S3]\".\n- If the sources disagree or are insufficient, state that explicitly.\n- Do not introduce facts that are absent from the sources.\n- Close with a one-line note that findings must be confirmed by a qualified clinician.\n\n[ANSWER]\n"
 }

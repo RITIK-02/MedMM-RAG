@@ -21,8 +21,13 @@ from datasets import load_dataset
 import shutil
 import traceback
 
-ROOT = Path.cwd()
-RAW = ROOT / "data" / "raw"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from src.config import PATHS  # noqa: E402
+
+# Anchored to the repository so the script behaves the same from any cwd.
+ROOT = PATHS.root
+RAW = PATHS.raw
 RAW.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------
@@ -231,6 +236,164 @@ def find_images_dir_and_csvs(base_dir: Path):
 #             }
 #             fout.write(json.dumps(obj, ensure_ascii=False) + "\n")
 #     print("[IU-XRAY] Completed IU-Xray JSONL")
+
+# ---------------------------
+# Robust filename resolver for IU-Xray images
+# ---------------------------
+import re
+
+def resolve_image_path(images_dir: Path, filename_str: str, max_rglob_matches=5):
+    """
+    Try many heuristics to resolve a filename string from CSV to an actual file path in images_dir.
+    Returns Path if found, else None.
+    """
+    if not filename_str:
+        return None
+
+    # normalize input
+    s = str(filename_str).strip()
+    if not s:
+        return None
+
+    # If the cell contains a path, take basename
+    bn = Path(s).name
+
+    # Candidate variants to test (in priority order)
+    exts = [".dcm.png", ".png", ".jpg", ".jpeg"]
+    cand_names = []
+
+    # 1) raw basename as-is
+    cand_names.append(bn)
+
+    # 2) try common extensions if missing
+    if not any(bn.lower().endswith(ext) for ext in exts):
+        for e in exts:
+            cand_names.append(bn + e)
+
+    # 3) replace spaces with underscores / hyphens
+    if " " in bn:
+        cand_names.append(bn.replace(" ", "_"))
+        cand_names.append(bn.replace(" ", "-"))
+        for e in exts:
+            cand_names.append(bn.replace(" ", "_") + e)
+            cand_names.append(bn.replace(" ", "-") + e)
+
+    # 4) remove problematic characters (keep . and _)
+    cleaned = re.sub(r"[^\w\.-]", "", bn)
+    if cleaned and cleaned != bn:
+        cand_names.append(cleaned)
+        for e in exts:
+            cand_names.append(cleaned + e)
+
+    # 5) if bn looks like 'Chest XXXX and lateral' it's probably not a filename.
+    #    pick a token from it (longest token > 3 chars) and try substring search.
+    tokens = [t for t in re.split(r"[ _\-\/]+", re.sub(r"[^\w\s\-\/]", " ", s)) if len(t) > 3]
+    token = tokens[0] if tokens else None
+
+    # Now test explicit candidates under images_dir
+    for name in cand_names:
+        candidate = images_dir / name
+        if candidate.exists():
+            return candidate
+        # also try case-insensitive match by scanning direct children (cheap)
+        for p in images_dir.iterdir():
+            if p.name.lower() == name.lower():
+                return p
+
+    # If still not found, try a limited rglob substring search using token(s).
+    # This is slower; restrict to files and limited matches.
+    if token:
+        token_low = token.lower()
+        matches = []
+        for p in images_dir.rglob("*"):
+            if p.is_file():
+                n = p.name.lower()
+                if token_low in n:
+                    matches.append(p)
+                    if len(matches) >= max_rglob_matches:
+                        break
+        if matches:
+            # Heuristic: prefer files ending with .dcm.png, else choose first
+            for m in matches:
+                if m.name.lower().endswith(".dcm.png"):
+                    return m
+            return matches[0]
+
+    # final fallback: if images_dir contains exactly one image file, return it (useful for toy datasets)
+    pics = [p for p in images_dir.iterdir() if p.is_file() and p.suffix.lower() in (".png", ".jpg", ".jpeg", ".dcm.png")]
+    if len(pics) == 1:
+        return pics[0]
+
+    return None
+
+
+# ---------------------------
+# 1) Prepare IU-Xray (Indiana) from Kaggle — revised to use projections CSV for filename
+# ---------------------------
+def prepare_iu_xray(kaggle_slug="raddar/chest-xrays-indiana-university"):
+    out_base = RAW / "iu_xray_kaggle"
+    ok = kaggle_download(kaggle_slug, out_base)
+    if not ok:
+        print("[IU-XRAY] Skipping automatic IU-Xray prep. Place the folder structure like:")
+        print("  data/raw/iu_xray_kaggle/images/images_normalized/*.jpg and the CSV files in the parent dir")
+        return
+
+    images_dir, csvs = find_images_dir_and_csvs(out_base)
+    if not images_dir:
+        print("[IU-XRAY] images directory not found under", out_base)
+        alt = list(out_base.rglob("images"))
+        if alt:
+            print("[IU-XRAY] found possible images dirs (examples):", alt[:3])
+        return
+
+    # Identify reports CSV (for text fields) and projections CSV (for filename mapping)
+    reports_csv = None
+    projections_csv = None
+    for p in csvs:
+        name = p.name.lower()
+        if "report" in name or "reports" in name or "indiana" in name:
+            # prefer reports-looking files
+            if reports_csv is None:
+                reports_csv = p
+        if "projection" in name or "projections" in name:
+            projections_csv = p
+
+    # heuristics if not found explicitly
+    if not reports_csv and csvs:
+        # use largest CSV as reports (likely)
+        reports_csv = max(csvs, key=lambda p: p.stat().st_size)
+        print("[IU-XRAY] No explicit reports CSV found; using largest CSV:", reports_csv)
+
+    if not projections_csv:
+        # try to find a second CSV that isn't the reports CSV and has 'file' or 'name' columns by peeking
+        for p in csvs:
+            if p == reports_csv:
+                continue
+            try:
+                with open(p, newline='', encoding='utf-8', errors='ignore') as f:
+                    rdr = csv.reader(f)
+                    headers = next(rdr, [])
+                    headers_l = [h.lower() for h in headers]
+                    if any("file" in h or "filename" in h or "image" in h for h in headers_l):
+                        projections_csv = p
+                        print("[IU-XRAY] heuristically selected projections CSV:", projections_csv)
+                        break
+            except Exception:
+                continue
+
+    if not reports_csv or not reports_csv.exists():
+        print("[IU-XRAY] reports CSV not found automatically; look in", out_base)
+        return
+
+    # Metadata is written by scripts/prepare_iu_meta.py, which keeps every
+    # projection (not one per study), stores repo-relative paths so the file
+    # survives a move, and builds a structured caption. Duplicating that logic
+    # here is how the two versions drifted apart in the first place.
+    print("[IU-XRAY] Building image metadata via scripts/prepare_iu_meta.py")
+    import prepare_iu_meta
+
+    prepare_iu_meta.main([])
+    print("[IU-XRAY] Completed IU-Xray JSONL")
 
 # ---------------------------
 # Robust filename resolver for IU-Xray images
